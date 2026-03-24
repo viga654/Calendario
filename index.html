@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Turnos PRO MAX</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#0b0b0b;color:white;}
+
+header{
+background:#00bcd4;
+padding:15px;
+text-align:center;
+font-size:20px;
+}
+
+.panel{
+text-align:center;
+padding:10px;
+background:#111;
+}
+
+select{
+padding:8px;
+margin:5px;
+background:#222;
+color:white;
+border:none;
+}
+
+.mes{padding:10px;}
+
+.mes h2{
+text-align:center;
+color:#00bcd4;
+}
+
+.grid{
+display:grid;
+grid-template-columns:repeat(7,1fr);
+gap:4px;
+}
+
+.dia{
+padding:8px;
+border-radius:8px;
+text-align:center;
+font-size:12px;
+user-select:none;
+}
+
+.M{background:#4caf50;}
+.T{background:#2196f3;}
+.N{background:#111;}
+.F{background:#777;}
+.V{background:#ff5722;}
+
+.hoy{border:2px solid white;}
+
+button{
+margin:5px;
+padding:8px;
+background:#00bcd4;
+border:none;
+border-radius:6px;
+color:white;
+}
+</style>
+</head>
+
+<body>
+
+<header>📅 Turnos PRO MULTI LÍNEA</header>
+
+<div class="panel">
+<select id="linea" onchange="recargar()">
+<option value="B">Linea B</option>
+<option value="A">Linea A</option>
+<option value="C">Linea C</option>
+<option value="D">Linea D</option>
+</select>
+
+<div id="info"></div>
+<div id="resumen"></div>
+
+<button id="btnVac" onclick="toggleModo()">Vacaciones OFF</button>
+<button onclick="resetVac()">Reset</button>
+<button onclick="irHoy()">Ir a hoy</button>
+</div>
+
+<div id="calendario"></div>
+
+<script>
+
+// 🔥 CICLO REAL
+let patron = [
+"N","N","N","N","N","N","N",
+"F","F",
+"T","T","T","T","T","T","T",
+"F","F",
+"M","M","M","M","M","M","M",
+"F","F","F"
+];
+
+// 📅 BASE (LINEA B)
+let base = new Date("2026-03-22");
+
+let offsets = {
+A: 9,
+B: 0,
+C: 18,
+D: 27
+};
+
+let hoy = new Date();
+
+let horasTurno = {M:8,T:8,N:8,F:0,V:0};
+
+let vacas = JSON.parse(localStorage.getItem("vacas") || "{}");
+let modo = false;
+let arrastrando = false;
+
+function toggleModo(){
+modo=!modo;
+let btn=document.getElementById("btnVac");
+
+btn.innerText = modo ? "Vacaciones ON" : "Vacaciones OFF";
+btn.style.background = modo ? "#ff5722" : "#00bcd4";
+}
+
+function resetVac(){
+localStorage.removeItem("vacas");
+location.reload();
+}
+
+function irHoy(){
+document.querySelector(".hoy")?.scrollIntoView({behavior:"smooth",block:"center"});
+}
+
+function getTurno(fecha){
+let linea=document.getElementById("linea").value;
+
+let diff=Math.floor((fecha-base)/(1000*60*60*24));
+diff+=offsets[linea];
+
+let t=patron[(diff % patron.length + patron.length) % patron.length];
+
+let key=fecha.toISOString().split("T")[0];
+return vacas[key] ? "V" : t;
+}
+
+function recargar(){
+document.getElementById("calendario").innerHTML="";
+render();
+}
+
+// info
+let mañana=new Date();
+mañana.setDate(hoy.getDate()+1);
+
+function render(){
+
+document.getElementById("info").innerHTML=
+`Hoy: ${getTurno(hoy)} | Mañana: ${getTurno(mañana)}`;
+
+let nombresMes=[
+"Enero","Febrero","Marzo","Abril","Mayo","Junio",
+"Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"
+];
+
+let contenedor=document.getElementById("calendario");
+
+let totalHoras=0;
+let diasTrabajo=0;
+let diasVacaciones=0;
+
+// drag
+document.body.onmousedown=()=>arrastrando=true;
+document.body.onmouseup=()=>arrastrando=false;
+
+for(let mes=0;mes<12;mes++){
+
+let divMes=document.createElement("div");
+divMes.className="mes";
+
+let titulo=document.createElement("h2");
+titulo.innerText=nombresMes[mes];
+divMes.appendChild(titulo);
+
+let grid=document.createElement("div");
+grid.className="grid";
+
+let diasMes=new Date(2026,mes+1,0).getDate();
+
+for(let d=1;d<=diasMes;d++){
+
+let fecha=new Date(2026,mes,d);
+let key=fecha.toISOString().split("T")[0];
+
+let turno=getTurno(fecha);
+
+if(turno==="V") diasVacaciones++;
+if(turno!=="F" && turno!=="V"){
+totalHoras+=horasTurno[turno];
+diasTrabajo++;
+}
+
+let div=document.createElement("div");
+div.className="dia "+turno;
+
+if(fecha.toDateString()===hoy.toDateString()){
+div.classList.add("hoy");
+}
+
+function pintar(){
+if(!modo) return;
+
+if(vacas[key]) delete vacas[key];
+else vacas[key]=true;
+
+localStorage.setItem("vacas",JSON.stringify(vacas));
+
+div.className="dia "+getTurno(fecha);
+div.innerHTML=`<div>${d}</div><b>${getTurno(fecha)}</b>`;
+}
+
+div.onmousedown=pintar;
+div.onmouseover=()=>{if(arrastrando) pintar();};
+
+div.innerHTML=`
+<div>${d}</div>
+<b>${turno}</b>
+`;
+
+grid.appendChild(div);
+}
+
+divMes.appendChild(grid);
+contenedor.appendChild(divMes);
+}
+
+document.getElementById("resumen").innerHTML=
+`Horas: ${totalHoras}h | Trabajo: ${diasTrabajo} | Vacaciones: ${diasVacaciones}`;
+}
+
+render();
+
+</script>
+
+</body>
+</html>
